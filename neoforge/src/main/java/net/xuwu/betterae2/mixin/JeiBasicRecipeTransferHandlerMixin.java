@@ -9,7 +9,6 @@ import mezz.jei.api.recipe.transfer.IRecipeTransferInfo;
 import mezz.jei.common.network.IConnectionToServer;
 import mezz.jei.common.network.packets.PlayToServerPacket;
 import mezz.jei.common.transfer.TransferOperation;
-import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
@@ -22,18 +21,21 @@ import net.xuwu.betterae2.common.RecipeFill;
 import net.xuwu.betterae2.common.StorageEntry;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
-import org.spongepowered.asm.mixin.Final;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Adds every network entry to standard JEI recipe detection and transfer. */
@@ -41,10 +43,6 @@ import java.util.Set;
 @Mixin(targets = "mezz.jei.library.transfer.BasicRecipeTransferHandler", remap = false)
 public abstract class JeiBasicRecipeTransferHandlerMixin
 {
-    @Shadow
-    @Final
-    private IRecipeTransferInfo transferInfo;
-
     @Unique
     private final List<NetworkStorageSlot> bbd$temporaryNetworkSlots = new ArrayList<>();
 
@@ -60,65 +58,62 @@ public abstract class JeiBasicRecipeTransferHandlerMixin
     @Unique
     private Object bbd$recipeTransferContext;
 
-    @Inject(method = "transferRecipe", at = @At("HEAD"), remap = false, require = 0)
-    private void bbd$addPageIndependentSources(AbstractContainerMenu menu,
-                                                 Object recipe,
-                                                 IRecipeSlotsView recipeSlots,
-                                                 Player player,
-                                                 boolean maxTransfer,
-                                                 boolean doTransfer,
-                                                 CallbackInfoReturnable<IRecipeTransferError> callbackInfo)
-    {
-        bbd$recipeTransferContext = null;
-        bbd$preparePageIndependentSources(menu, recipe, maxTransfer);
-    }
+    @Unique
+    private Collection<TransferOperation> bbd$operations = List.of();
 
     @Inject(
-            method = "transferRecipe(Lmezz/jei/api/recipe/transfer/IRecipeTransferContext;Z)"
+            method = "transferRecipe(Lnet/minecraft/world/inventory/AbstractContainerMenu;Ljava/lang/Object;"
+                    + "Lmezz/jei/api/gui/ingredient/IRecipeSlotsView;Lnet/minecraft/world/entity/player/Player;ZZ)"
                     + "Lmezz/jei/api/recipe/transfer/IRecipeTransferError;",
-            at = @At("HEAD"),
-            remap = false,
-            require = 0
+            at = @At("HEAD"), remap = false, require = 0
     )
-    private void bbd$addContextPageIndependentSources(@Coerce Object transferContext,
-                                                       boolean doTransfer,
-                                                       CallbackInfoReturnable<IRecipeTransferError> callbackInfo)
+    private void bbd$startLegacyTransfer(AbstractContainerMenu menu, Object recipe, IRecipeSlotsView recipeSlots,
+                                         Player player, boolean maxTransfer, boolean doTransfer,
+                                         CallbackInfoReturnable<IRecipeTransferError> callbackInfo)
     {
-        bbd$recipeTransferContext = transferContext;
-        Object rawMenu = bbd$invokeTransferContext(transferContext, "getContainer");
-        Object recipe = bbd$invokeTransferContext(transferContext, "getRecipe");
-        Object maxTransfer = bbd$invokeTransferContext(transferContext, "isMaxTransfer");
-        if (rawMenu instanceof AbstractContainerMenu menu)
-        {
-            bbd$preparePageIndependentSources(menu, recipe,
-                    maxTransfer instanceof Boolean value && value);
-        }
-        else
-        {
-            bbd$removeTemporaryNetworkSlots();
-        }
+        bbd$recipeTransferContext = null;
+        bbd$maxTransfer = maxTransfer;
     }
 
-    @Unique
-    private void bbd$preparePageIndependentSources(AbstractContainerMenu menu, Object recipe,
-                                                    boolean maxTransfer)
+    @Inject(method = "transferRecipeInternal", at = @At("HEAD"), remap = false, require = 0)
+    private void bbd$startModernTransfer(AbstractContainerMenu menu, Object recipe, IRecipeSlotsView recipeSlots,
+                                         Player player, boolean maxTransfer, boolean doTransfer,
+                                         @Coerce Object transferContext,
+                                         CallbackInfoReturnable<IRecipeTransferError> callbackInfo)
     {
+        bbd$recipeTransferContext = transferContext;
         bbd$maxTransfer = maxTransfer;
-        bbd$requireCompleteSets = transferInfo.requireCompleteSets(menu, recipe);
+    }
+
+    @Redirect(
+            method = {"transferRecipe", "transferRecipeInternal"},
+            at = @At(value = "INVOKE", target = "Lmezz/jei/api/recipe/transfer/IRecipeTransferInfo;"
+                    + "getInventorySlots(Lnet/minecraft/world/inventory/AbstractContainerMenu;"
+                    + "Ljava/lang/Object;)Ljava/util/List;", remap = false),
+            remap = false
+    )
+    private List<Slot> bbd$includeNetworkIngredientSlots(
+            IRecipeTransferInfo<AbstractContainerMenu, Object> info, AbstractContainerMenu menu, Object recipe)
+    {
         bbd$removeTemporaryNetworkSlots();
+        List<Slot> inventory = info.getInventorySlots(menu, recipe);
         if (!ClientStorageState.available() || ClientStorageState.isSidebarHidden()
                 || !(menu instanceof NetworkStorageMenuAccess access))
         {
-            return;
+            return inventory;
         }
 
-        bbd$temporaryNetworkMenu = menu;
+        List<Slot> result = new ArrayList<>(inventory);
         Set<ItemStackKey> representedKeys = new HashSet<>();
         for (NetworkStorageSlot slot : access.bbd$getNetworkSlots())
         {
             if (slot.isActive() && slot.hasItem() && slot.getKey() != null)
             {
                 representedKeys.add(slot.getKey());
+                if (!result.contains(slot))
+                {
+                    result.add(slot);
+                }
             }
         }
 
@@ -139,148 +134,128 @@ public abstract class JeiBasicRecipeTransferHandlerMixin
 
             NetworkStorageSlot slot = new NetworkStorageSlot(menu, entryIndex, 0, 0);
             slot.update(entryIndex, key, entry.amount(), true);
+            // JEI checks that source indices exist in the menu, even during a preview.
+            bbd$temporaryNetworkMenu = menu;
             access.bbd$addNetworkSlot(slot);
             bbd$temporaryNetworkSlots.add(slot);
+            result.add(slot);
         }
-    }
-
-    @Inject(method = "transferRecipe", at = @At("RETURN"), remap = false, require = 0)
-    private void bbd$removePageIndependentSources(CallbackInfoReturnable<IRecipeTransferError> callbackInfo)
-    {
-        bbd$removeTemporaryNetworkSlots();
-        bbd$recipeTransferContext = null;
-    }
-
-    @Redirect(
-            method = {"transferRecipe", "transferRecipeInternal"},
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lmezz/jei/api/recipe/transfer/IRecipeTransferInfo;"
-                            + "getInventorySlots(Lnet/minecraft/world/inventory/AbstractContainerMenu;"
-                            + "Ljava/lang/Object;)Ljava/util/List;",
-                    remap = false
-            ),
-            remap = false
-    )
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private List<Slot> bbd$includeNetworkIngredientSlots(IRecipeTransferInfo transferInfo,
-                                                          AbstractContainerMenu menu, Object recipe)
-    {
-        List<Slot> result = new ArrayList<>(transferInfo.getInventorySlots(menu, recipe));
-        if (!ClientStorageState.available() || ClientStorageState.isSidebarHidden()
-                || !(menu instanceof NetworkStorageMenuAccess access))
+        if (!bbd$temporaryNetworkSlots.isEmpty())
         {
-            return result;
-        }
-
-        for (NetworkStorageSlot slot : access.bbd$getNetworkSlots())
-        {
-            if (slot.isActive() && slot.hasItem() && !result.contains(slot))
-            {
-                result.add(slot);
-            }
-        }
-
-        // These hidden-page slots are in menu.slots for this call, so JEI accepts their indexes.
-        // They are still added explicitly because transfer-info implementations normally return
-        // only ordinary inventory slots.
-        for (NetworkStorageSlot slot : bbd$temporaryNetworkSlots)
-        {
-            if (slot.isActive() && slot.hasItem() && !result.contains(slot))
-            {
-                result.add(slot);
-            }
+            bbd$requireCompleteSets = info.requireCompleteSets(menu, recipe);
         }
         return result;
     }
 
-    @WrapOperation(
-            method = {"transferRecipe", "transferRecipeInternal", "sendTransferWithResult"},
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lmezz/jei/common/network/IConnectionToServer;"
-                            + "sendPacketToServer(Lmezz/jei/common/network/packets/PlayToServerPacket;)V",
-                    remap = false
-            ),
-            remap = false,
-            require = 0
-    )
-    private void bbd$sendPageIndependentTransfer(IConnectionToServer connection,
-                                                  PlayToServerPacket packet,
-                                                  Operation<Void> original)
+    @Inject(method = {"transferRecipe", "transferRecipeInternal"}, at = @At("RETURN"), remap = false, require = 0)
+    private void bbd$finishTransfer(CallbackInfoReturnable<IRecipeTransferError> callbackInfo)
     {
-        if (packet instanceof JeiRecipeTransferPacketAccessor transfer)
+        bbd$removeTemporaryNetworkSlots();
+        bbd$operations = List.of();
+        bbd$recipeTransferContext = null;
+    }
+
+    // Read the plan before JEI chooses a packet format or expands counted operations for an old server.
+    @ModifyArg(
+            method = {"transferRecipe", "transferRecipeInternal"},
+            at = @At(value = "INVOKE", target = "Lmezz/jei/common/transfer/RecipeTransferUtil;"
+                    + "validateSlots(Lnet/minecraft/world/entity/player/Player;Ljava/util/Collection;"
+                    + "Ljava/util/Collection;Ljava/util/Collection;)Z", remap = false),
+            index = 1, remap = false
+    )
+    private Collection<TransferOperation> bbd$captureTransferOperations(Collection<TransferOperation> operations)
+    {
+        if (bbd$temporaryNetworkMenu != null)
         {
-            List<TransferOperation> operations = transfer.bbd$getTransferOperations();
-            List<RecipeFill> fills = new ArrayList<>(operations.size());
-            boolean valid = true;
+            bbd$operations = operations;
+        }
+        return operations;
+    }
 
-            for (TransferOperation operation : operations)
+    @WrapOperation(
+            method = {"transferRecipe", "transferRecipeInternal"},
+            at = @At(value = "INVOKE", target = "Lmezz/jei/common/network/IConnectionToServer;"
+                    + "sendPacketToServer(Lmezz/jei/common/network/packets/PlayToServerPacket;)V", remap = false),
+            remap = false
+    )
+    private void bbd$sendLegacyTransfer(IConnectionToServer connection, PlayToServerPacket<?> packet,
+                                        Operation<Void> original)
+    {
+        if (bbd$temporaryNetworkMenu == null)
+        {
+            original.call(connection, packet);
+            return;
+        }
+        bbd$sendNetworkTransfer();
+    }
+
+    @Inject(method = "sendTransferWithResult", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
+    private void bbd$sendModernTransfer(CallbackInfo callbackInfo)
+    {
+        if (bbd$temporaryNetworkMenu != null)
+        {
+            // The native packet would contain temporary client-only slot IDs. Intercept it
+            // before JEI registers a pending response for a packet it won't get to send.
+            callbackInfo.cancel();
+            bbd$sendNetworkTransfer();
+        }
+    }
+
+    @Unique
+    private void bbd$sendNetworkTransfer()
+    {
+        Map<Integer, RecipeFill> fills = new LinkedHashMap<>();
+        for (TransferOperation operation : bbd$operations)
+        {
+            int sourceId = operation.inventorySlotId();
+            if (sourceId < 0 || sourceId >= bbd$temporaryNetworkMenu.slots.size())
             {
-                int sourceId = operation.inventorySlotId();
-                StorageEntry virtualEntry = bbd$getVirtualSourceEntry(sourceId);
-                ItemStack source = virtualEntry == null
-                        ? bbd$getClientSourceStack(sourceId)
-                        : virtualEntry.stack().copy();
-
-                if (source.isEmpty())
-                {
-                    valid = false;
-                    break;
-                }
-
-                source.setCount(1);
-                fills.add(new RecipeFill(operation.craftingSlotId(), source, 1));
-            }
-
-            // PacketRecipeTransfer serializes the whole inventory-slot list, including every
-            // temporary client-only slot. Use our server-authoritative fill packet whenever such
-            // slots exist, even if this particular recipe selected only a visible-page source.
-            if (!bbd$temporaryNetworkSlots.isEmpty() && valid && !fills.isEmpty())
-            {
-                NetworkHandler.fillRecipe(fills, bbd$maxTransfer, bbd$requireCompleteSets);
-                bbd$completeRecipeTransferContext();
+                bbd$completeRecipeTransferContext(false);
                 return;
             }
-        }
 
-        original.call(connection, packet);
-    }
-
-    @Unique
-    private StorageEntry bbd$getVirtualSourceEntry(int slotId)
-    {
-        for (NetworkStorageSlot slot : bbd$temporaryNetworkSlots)
-        {
-            if (slot.index != slotId)
+            ItemStack source = bbd$temporaryNetworkMenu.slots.get(sourceId).getItem().copy();
+            if (source.isEmpty())
             {
-                continue;
+                bbd$completeRecipeTransferContext(false);
+                return;
             }
 
-            int entryIndex = slot.getVisualIndex();
-            List<StorageEntry> entries = ClientStorageState.entries();
-            return entryIndex >= 0 && entryIndex < entries.size() ? entries.get(entryIndex) : null;
+            source.setCount(1);
+            int targetId = operation.craftingSlotId();
+            int amount = bbd$getOperationCount(operation);
+            RecipeFill previous = fills.get(targetId);
+            if (previous != null)
+            {
+                if (!new ItemStackKey(previous.stack()).equals(new ItemStackKey(source)))
+                {
+                    bbd$completeRecipeTransferContext(false);
+                    return;
+                }
+                amount += previous.amount();
+            }
+            fills.put(targetId, new RecipeFill(targetId, source, amount));
         }
-        return null;
+
+        if (!fills.isEmpty())
+        {
+            NetworkHandler.fillRecipe(List.copyOf(fills.values()), bbd$maxTransfer, bbd$requireCompleteSets);
+        }
+        bbd$completeRecipeTransferContext(!fills.isEmpty());
     }
 
     @Unique
-    private static ItemStack bbd$getClientSourceStack(int slotId)
+    private static int bbd$getOperationCount(TransferOperation operation)
     {
-        if (slotId < 0)
+        try
         {
-            return ItemStack.EMPTY;
+            return operation.count();
         }
-
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.player == null || minecraft.player.containerMenu == null
-                || slotId >= minecraft.player.containerMenu.slots.size())
+        catch (NoSuchMethodError ignored)
         {
-            return ItemStack.EMPTY;
+            // Original JEI transfer operations always represented one item.
+            return 1;
         }
-
-        Slot slot = minecraft.player.containerMenu.slots.get(slotId);
-        return slot == null || !slot.hasItem() ? ItemStack.EMPTY : slot.getItem().copy();
     }
 
     @Unique
@@ -303,28 +278,8 @@ public abstract class JeiBasicRecipeTransferHandlerMixin
     }
 
     @Unique
-    private static Object bbd$invokeTransferContext(Object context, String methodName)
-    {
-        if (context == null)
-        {
-            return null;
-        }
-        try
-        {
-            ClassLoader classLoader = context.getClass().getClassLoader();
-            Class<?> contextType = Class.forName(
-                    "mezz.jei.api.recipe.transfer.IRecipeTransferContext", false, classLoader);
-            return contextType.getMethod(methodName).invoke(context);
-        }
-        catch (ReflectiveOperationException | LinkageError exception)
-        {
-            return null;
-        }
-    }
-
-    @Unique
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private void bbd$completeRecipeTransferContext()
+    private void bbd$completeRecipeTransferContext(boolean dispatched)
     {
         Object context = bbd$recipeTransferContext;
         if (context == null)
@@ -338,8 +293,8 @@ public abstract class JeiBasicRecipeTransferHandlerMixin
                     "mezz.jei.api.recipe.transfer.IRecipeTransferContext", false, classLoader);
             Class<?> resultType = Class.forName(
                     "mezz.jei.api.recipe.transfer.RecipeTransferResult", false, classLoader);
-            Object success = Enum.valueOf((Class<? extends Enum>) resultType, "SUCCESS");
-            contextType.getMethod("completeRecipeTransfer", resultType).invoke(context, success);
+            Object result = Enum.valueOf((Class<? extends Enum>) resultType, dispatched ? "SUCCESS" : "REJECTED");
+            contextType.getMethod("completeRecipeTransfer", resultType).invoke(context, result);
         }
         catch (ReflectiveOperationException | LinkageError | IllegalArgumentException ignored)
         {

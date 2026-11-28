@@ -41,7 +41,7 @@ Set `disableConflictingKeys` to `true` to cancel competing key events when using
 The two loader projects are maintained in separate folders:
 
 - `forge/`: Java 17, Forge 47.4.23, AE2 15.4.10.
-- `neoforge/`: Java 21, NeoForge 21.1.233, AE2 19.2.17.
+- `neoforge/`: Java 21, NeoForge 21.1.238, AE2 19.2.17.
 
 ```powershell
 cd forge

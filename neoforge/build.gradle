@@ -118,9 +118,10 @@ dependencies {
     implementation "org.appliedenergistics:appliedenergistics2:${ae2_version}"
     compileOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}+${minecraft_version}"
 
-    // Test-environment-only JEI; it is not included in the published mod.
-    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
-    runtimeOnly "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
+    // The full JEI jar includes its API and implementation modules. Keep its external
+    // runtime dependencies (such as MezzConfig) and avoid adding those modules twice.
+    compileOnly("mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}") { transitive = false }
+    runtimeOnly("mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}") { exclude group: 'mezz.jei' }
 
     // Example mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
