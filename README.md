@@ -36,6 +36,9 @@ The container-deposit shortcut defaults to **Z**. Inventory deposit is **unbound
 Client settings are saved to `config/better_ae2-settings.json`.
 Set `disableConflictingKeys` to `true` to cancel competing key events when using deposit shortcuts (default: `false`).
 
+Large stored amounts are abbreviated in the sidebar (for example, `1.2K` or `2.5M`). Hover over a slot to see the exact amount.
+The `screenBlacklist` array accepts screen or menu class names and registered menu IDs, including `*` wildcards (for example, `othermod:storage_grid` or `com.example.client.*`). Add entries to the generated list and restart the client to apply them. Defaults cover AE2, Beyond Dimensions, Refined Storage grids, and common terminal class names. Native AE2 menus always use their own inventory controls.
+
 ## Build
 
 The two loader projects are maintained in separate folders:

@@ -34,6 +34,7 @@ public final class BetterAe2JeiPlugin implements IModPlugin
                     public List<Rect2i> getGuiExtraAreas(AbstractContainerScreen<?> screen)
                     {
                         if (!(screen instanceof SidebarScreenAccess access)
+                                || access.bbd$isSidebarExcludedScreen()
                                 || access.bbd$getSearchBox() == null
                                 || access.bbd$isSidebarHidden()
                                 || !ClientStorageState.available())

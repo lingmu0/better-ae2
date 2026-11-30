@@ -14,6 +14,7 @@
   "better_ae2.tooltip.deposit_container": "Deposit all items from the open container into the dimension network",
   "better_ae2.tooltip.deposit_player": "Deposit the player inventory into the dimension network, excluding the hotbar",
   "better_ae2.tooltip.shortcut": "Shortcut: %s",
+  "better_ae2.tooltip.stored_amount": "Stored: %s",
   "better_ae2.tooltip.hide_sidebar": "Click to hide; hold and drag to move the sidebar",
   "better_ae2.tooltip.show_sidebar": "Click to show; hold and drag to move the sidebar",
   "better_ae2.jei.missing_ingredients": "Missing ingredients for this recipe",

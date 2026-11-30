@@ -109,6 +109,13 @@ public final class NetworkHandler
         PacketDistributor.sendToServer(new RequestSnapshotPacket());
     }
 
+    /** Suppress server-side quick moves until an eligible screen synchronizes the saved settings. */
+    public static void suspendSidebarForScreen()
+    {
+        SidebarSettingsStore.Settings settings = SidebarSettingsStore.get();
+        sendShiftSettings(settings.playerShift(), settings.containerShift(), false, true);
+    }
+
     private static void sendShiftSettings(boolean playerShift, boolean containerShift,
                                           boolean sidebarDisabled, boolean sidebarHidden)
     {

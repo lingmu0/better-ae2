@@ -55,7 +55,7 @@ public abstract class ConfluenceRecipeTransferHandlerMixin
         bbd$removeTemporaryNetworkSlots();
         if (!(rawMenu instanceof AbstractContainerMenu menu)
                 || !ClientStorageState.available() || ClientStorageState.isSidebarHidden()
-                || !(menu instanceof NetworkStorageMenuAccess access))
+                || !(menu instanceof NetworkStorageMenuAccess access) || access.bbd$isSidebarExcluded())
         {
             return;
         }

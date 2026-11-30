@@ -98,7 +98,7 @@ public abstract class JeiBasicRecipeTransferHandlerMixin
         bbd$removeTemporaryNetworkSlots();
         List<Slot> inventory = info.getInventorySlots(menu, recipe);
         if (!ClientStorageState.available() || ClientStorageState.isSidebarHidden()
-                || !(menu instanceof NetworkStorageMenuAccess access))
+                || !(menu instanceof NetworkStorageMenuAccess access) || access.bbd$isSidebarExcluded())
         {
             return inventory;
         }

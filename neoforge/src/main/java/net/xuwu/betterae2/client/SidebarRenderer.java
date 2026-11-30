@@ -11,12 +11,16 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 import net.xuwu.betterae2.common.NetworkStorageSlot;
 import net.xuwu.betterae2.common.StorageSnapshot;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /** Renders a compact AE2-style storage view beside vanilla container screens. */
 public final class SidebarRenderer
@@ -272,7 +276,12 @@ public final class SidebarRenderer
         NetworkStorageSlot slot = findSlotAt(host, mouseX, mouseY);
         if (slot != null && slot.hasItem() && slot.getKey() != null)
         {
-            graphics.renderTooltip(Minecraft.getInstance().font, slot.getKey().copyStack(), mouseX, mouseY);
+            Minecraft minecraft = Minecraft.getInstance();
+            ItemStack stack = slot.getKey().copyStack();
+            List<Component> lines = new ArrayList<>(Screen.getTooltipFromItem(minecraft, stack));
+            lines.add(Component.translatable("better_ae2.tooltip.stored_amount",
+                    String.format(Locale.ROOT, "%,d", slot.getStoredAmount())).withStyle(ChatFormatting.GRAY));
+            graphics.renderTooltip(minecraft.font, lines, stack.getTooltipImage(), stack, mouseX, mouseY);
             return true;
         }
         return false;
@@ -518,7 +527,21 @@ public final class SidebarRenderer
     private static void renderAmount(GuiGraphics graphics, net.xuwu.betterae2.compat.ItemStackKey key,
                                      long amount, int x, int y)
     {
-        graphics.renderItemDecorations(Minecraft.getInstance().font,
-                key.copyStackWithCount(Math.min(Integer.MAX_VALUE, Math.max(1L, amount))), x, y);
+        Font font = Minecraft.getInstance().font;
+        if (amount < 1_000L)
+        {
+            graphics.renderItemDecorations(font, key.copyStackWithCount(amount), x, y);
+            return;
+        }
+
+        graphics.renderItemDecorations(font, key.copyStack(), x, y, "");
+        String count = SidebarAmountFormatter.format(amount);
+        int width = font.width(count);
+        float scale = Math.min(1.0F, 15.0F / width);
+        graphics.pose().pushPose();
+        graphics.pose().translate(x + 16, y + 17, 200);
+        graphics.pose().scale(scale, scale, 1.0F);
+        graphics.drawString(font, count, -width, -font.lineHeight, 0xFFFFFFFF, true);
+        graphics.pose().popPose();
     }
 }

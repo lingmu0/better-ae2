@@ -14,6 +14,7 @@
   "better_ae2.tooltip.deposit_container": "将打开的容器物品一键存入维度网络",
   "better_ae2.tooltip.deposit_player": "将玩家物品栏（不含快捷栏）一键存入维度网络",
   "better_ae2.tooltip.shortcut": "快捷键：%s",
+  "better_ae2.tooltip.stored_amount": "库存：%s",
   "better_ae2.tooltip.hide_sidebar": "点击隐藏；按住并拖动可移动侧边栏",
   "better_ae2.tooltip.show_sidebar": "点击显示；按住并拖动可移动侧边栏",
   "better_ae2.jei.missing_ingredients": "缺少配方所需的物品",

@@ -7,6 +7,10 @@ public interface NetworkStorageMenuAccess
 {
     List<NetworkStorageSlot> bbd$getNetworkSlots();
 
+    boolean bbd$isSidebarExcluded();
+
+    void bbd$setSidebarExcluded(boolean excluded);
+
     void bbd$ensureNetworkSlots(int x, int y);
 
     /**

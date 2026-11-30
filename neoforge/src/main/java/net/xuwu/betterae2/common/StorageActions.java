@@ -275,6 +275,12 @@ public final class StorageActions
             return false;
         }
 
+        // Native AE2 menus own shift-click routing even before client settings arrive.
+        if (menu.getClass().getName().startsWith("appeng."))
+        {
+            return false;
+        }
+
         DimensionsNet network = DimensionsNet.getNetFromPlayer(player);
         if (network == null)
         {

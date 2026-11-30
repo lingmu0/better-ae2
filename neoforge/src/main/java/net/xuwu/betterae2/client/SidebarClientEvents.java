@@ -36,6 +36,7 @@ public final class SidebarClientEvents
     public static void onMouseScrolled(ScreenEvent.MouseScrolled.Pre event)
     {
         if (event.getScreen() instanceof SidebarScreenAccess host
+                && !host.bbd$isSidebarExcludedScreen()
                 && host.bbd$getSearchBox() != null
                 && SidebarRenderer.handleScroll(
                         host, event.getMouseX(), event.getMouseY(), event.getScrollDeltaY()))

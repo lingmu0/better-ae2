@@ -40,6 +40,21 @@ public abstract class AbstractContainerMenuMixin implements NetworkStorageMenuAc
     @Unique
     private final List<NetworkStorageSlot> bbd$networkSlots = new ArrayList<>();
 
+    @Unique
+    private boolean bbd$sidebarExcluded;
+
+    @Override
+    public boolean bbd$isSidebarExcluded()
+    {
+        return bbd$sidebarExcluded;
+    }
+
+    @Override
+    public void bbd$setSidebarExcluded(boolean excluded)
+    {
+        bbd$sidebarExcluded = excluded;
+    }
+
     @Override
     public List<NetworkStorageSlot> bbd$getNetworkSlots()
     {

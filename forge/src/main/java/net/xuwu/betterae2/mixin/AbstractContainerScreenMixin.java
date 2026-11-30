@@ -66,12 +66,19 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
     @Unique private double bbd$sidebarDragStartMouseY;
     @Unique private int bbd$sidebarDragOffsetX;
     @Unique private int bbd$sidebarDragOffsetY;
+    @Unique private boolean bbd$sidebarExcluded;
 
     @Inject(method = "init", at = @At("TAIL"))
     private void bbd$initSidebar(CallbackInfo callbackInfo)
     {
-        if (bbd$isSidebarExcludedScreen())
+        bbd$sidebarExcluded = (Object) this instanceof CreativeModeInventoryScreen
+                || SidebarSettingsStore.isScreenBlacklisted(getClass(), menu);
+        NetworkStorageMenuAccess access = (NetworkStorageMenuAccess) menu;
+        access.bbd$setSidebarExcluded(bbd$sidebarExcluded);
+        if (bbd$sidebarExcluded)
         {
+            access.bbd$getNetworkSlots().forEach(NetworkStorageSlot::clear);
+            NetworkHandler.suspendSidebarForScreen();
             return;
         }
 
@@ -318,19 +325,7 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
     @Override
     public boolean bbd$isSidebarExcludedScreen()
     {
-        return bbd$isBeyondScreen() || bbd$isCreativeScreen();
-    }
-
-    @Unique
-    private boolean bbd$isBeyondScreen()
-    {
-        return this.getClass().getName().startsWith("appeng.");
-    }
-
-    @Unique
-    private boolean bbd$isCreativeScreen()
-    {
-        return (Object) this instanceof CreativeModeInventoryScreen;
+        return bbd$sidebarExcluded;
     }
 
     @Unique
